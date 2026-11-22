@@ -1,8 +1,8 @@
 /*
- * Anti-theft motorbike tracker
+ * Thiết bị chống trộm xe máy
  *
  *  MPU6050 (I2C) --> motion task --(APP_EVT_THEFT)--> alarm loop --> modem SMS
- *  GNSS NMEA (UART2) --> gnss task --> latest fix --> SMS text + LCD
+ *  GNSS NMEA (UART2) --> gnss task --> vị trí mới nhất --> SMS text + LCD
  */
 #include <stdio.h>
 #include "app.h"
@@ -76,7 +76,7 @@ static i2c_master_bus_handle_t i2c_init(void)
         .scl_io_num = CONFIG_ATB_I2C_SCL_GPIO,
         .clk_source = I2C_CLK_SRC_DEFAULT,
         .glitch_ignore_cnt = 7,
-        .flags.enable_internal_pullup = true,   /* add 4.7k external pull-ups for reliability */
+        .flags.enable_internal_pullup = true,   /* nên thêm điện trở kéo lên 4.7k bên ngoài cho ổn định */
     };
     i2c_master_bus_handle_t bus;
     ESP_ERROR_CHECK(i2c_new_master_bus(&cfg, &bus));
@@ -88,7 +88,7 @@ void app_main(void)
     s_evt = xEventGroupCreate();
     i2c_master_bus_handle_t bus = i2c_init();
 
-    /* LCD first so the user sees boot progress. Not fatal if missing. */
+    /* Khởi tạo LCD trước để người dùng thấy tiến trình khởi động. Thiếu LCD vẫn chạy tiếp. */
     if (display_start(bus) != ESP_OK) {
         ESP_LOGE(TAG, "LCD init failed, continuing without display");
     }
@@ -117,7 +117,7 @@ void app_main(void)
     s_modem_ok = (modem_init(&mcfg) == ESP_OK);
     if (!s_modem_ok) {
         ESP_LOGE(TAG, "modem init failed - alerts will only be logged");
-        /* TODO: retry modem_init() periodically */
+        /* TODO: thử lại modem_init() định kỳ */
     }
 
     if (motion_start(bus, s_evt) != ESP_OK) {
@@ -127,7 +127,7 @@ void app_main(void)
 #if CONFIG_ATB_ARM_ON_BOOT
     s_state = APP_ARMING;
 #endif
-    /* TODO: arm/disarm by SMS command from CONFIG_ATB_PHONE_NUMBER, a key switch, or BLE. */
+    /* TODO: bật/tắt chống trộm bằng lệnh SMS từ CONFIG_ATB_PHONE_NUMBER, công tắc khóa, hoặc BLE. */
 
     int sms_sent = 0;
     while (1) {

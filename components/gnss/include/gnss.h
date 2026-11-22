@@ -10,30 +10,30 @@ extern "C" {
 #endif
 
 typedef struct {
-    bool     valid;        /* true if RMC status == 'A' */
-    double   lat;          /* decimal degrees, + = N */
-    double   lon;          /* decimal degrees, + = E */
+    bool     valid;        /* true nếu trạng thái RMC == 'A' */
+    double   lat;          /* độ thập phân, + = Bắc */
+    double   lon;          /* độ thập phân, + = Đông */
     float    speed_kmh;
-    uint8_t  satellites;   /* from GGA */
+    uint8_t  satellites;   /* lấy từ GGA */
     char     utc_time[7];  /* "hhmmss" */
     char     utc_date[7];  /* "ddmmyy" */
-    int64_t  updated_us;   /* esp_timer time of the last valid fix, 0 = never */
+    int64_t  updated_us;   /* thời điểm esp_timer của lần định vị hợp lệ gần nhất, 0 = chưa từng */
 } gnss_fix_t;
 
 typedef struct {
     uart_port_t uart_num;
-    int tx_gpio;           /* ESP32 TX -> module GNSS_RX (-1 = unused) */
+    int tx_gpio;           /* ESP32 TX -> module GNSS_RX (-1 = không dùng) */
     int rx_gpio;           /* ESP32 RX <- module GNSS_TX */
     int baud;
 } gnss_config_t;
 
-/** Install the UART and start a task that parses $GxRMC / $GxGGA. */
+/** Cài đặt UART và khởi chạy task phân tích $GxRMC / $GxGGA. */
 esp_err_t gnss_start(const gnss_config_t *cfg);
 
 /**
- * Copy the most recent fix (thread-safe).
- * When the fix is lost, valid=false but lat/lon keep the last known position;
- * updated_us tells how old it is (0 = no fix ever).
+ * Sao chép kết quả định vị mới nhất (an toàn đa luồng).
+ * Khi mất tín hiệu, valid=false nhưng lat/lon vẫn giữ vị trí cuối cùng đã biết;
+ * updated_us cho biết dữ liệu cũ bao lâu (0 = chưa từng định vị được).
  */
 void gnss_get_fix(gnss_fix_t *out);
 

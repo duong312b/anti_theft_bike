@@ -1,7 +1,7 @@
 /*
- * 16x2 I2C LCD. Switches between two pages every 3 s:
- *   Page 0 (position):  "Lat: 10.776120" / "Lon:106.700980"
- *   Page 1 (status):    "ARMED    Sat:07" / "GPS OK  12:34:56"
+ * LCD 16x2 I2C. Luân phiên giữa hai trang mỗi 3 s:
+ *   Trang 0 (vị trí):      "Lat: 10.776120" / "Lon:106.700980"
+ *   Trang 1 (trạng thái):  "ARMED    Sat:07" / "GPS OK  12:34:56"
  */
 #include <stdio.h>
 #include "app.h"
@@ -37,7 +37,7 @@ static void display_task(void *arg)
             snprintf(l1, sizeof(l1), "Sat:%02u", fix.satellites);
         } else {
             snprintf(l0, sizeof(l0), "%-9s Sat:%02u", app_state_str(app_get_state()), fix.satellites);
-            /* utc_time is "hhmmss" */
+            /* utc_time có dạng "hhmmss" */
             snprintf(l1, sizeof(l1), "%-7s %.2s:%.2s:%.2s", fix.valid ? "GPS OK" : "NO FIX",
                      fix.utc_time, fix.utc_time + 2, fix.utc_time + 4);
         }

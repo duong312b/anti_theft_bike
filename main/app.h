@@ -6,19 +6,19 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/event_groups.h"
 
-/* ---- UART / I2C ports (UART0 stays the USB console) ---- */
+/* ---- Cổng UART / I2C (UART0 giữ làm console USB) ---- */
 #define APP_I2C_PORT     I2C_NUM_0
 #define APP_MODEM_UART   UART_NUM_1
 #define APP_GNSS_UART    UART_NUM_2
 
-/* ---- Event bits ---- */
-#define APP_EVT_THEFT    BIT0   /* motion task confirmed abnormal movement */
+/* ---- Bit sự kiện ---- */
+#define APP_EVT_THEFT    BIT0   /* task motion đã xác nhận chuyển động bất thường */
 
 typedef enum {
     APP_DISARMED,
-    APP_ARMING,      /* waiting ARM_DELAY before monitoring */
-    APP_ARMED,       /* monitoring */
-    APP_ALARM,       /* theft detected, sending SMS */
+    APP_ARMING,      /* chờ ARM_DELAY trước khi bắt đầu giám sát */
+    APP_ARMED,       /* đang giám sát */
+    APP_ALARM,       /* phát hiện trộm, đang gửi SMS */
 } app_state_t;
 
 app_state_t app_get_state(void);
@@ -26,7 +26,7 @@ const char *app_state_str(app_state_t s);
 
 /* motion.c */
 esp_err_t motion_start(i2c_master_bus_handle_t bus, EventGroupHandle_t evt);
-void motion_arm(void);      /* capture the current pose as the reference and start detecting */
+void motion_arm(void);      /* lấy tư thế hiện tại làm tham chiếu và bắt đầu phát hiện */
 void motion_disarm(void);
 
 /* display.c */

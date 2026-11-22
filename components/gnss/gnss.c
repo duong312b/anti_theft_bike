@@ -18,7 +18,7 @@ static uart_port_t s_uart;
 static SemaphoreHandle_t s_lock;
 static gnss_fix_t s_fix;
 
-/* "ddmm.mmmm" / "dddmm.mmmm" + hemisphere -> signed decimal degrees */
+/* "ddmm.mmmm" / "dddmm.mmmm" + bán cầu -> độ thập phân có dấu */
 static double nmea_to_deg(const char *v, const char *hemi)
 {
     if (!v || !*v) {
@@ -46,7 +46,7 @@ static bool checksum_ok(const char *line)
     return cs == (uint8_t)strtol(star + 1, NULL, 16);
 }
 
-/* Split in place on ',' (keeps empty fields, unlike strtok). */
+/* Tách tại chỗ theo ',' (giữ lại trường rỗng, khác với strtok). */
 static int split(char *s, char **f, int max)
 {
     int n = 0;
@@ -67,7 +67,7 @@ static void handle_line(char *line)
     }
     char *f[MAX_FIELDS];
     int n = split(line, f, MAX_FIELDS);
-    const char *type = f[0] + 3;   /* skip "$GP"/"$GN"/"$BD"... */
+    const char *type = f[0] + 3;   /* bỏ qua "$GP"/"$GN"/"$BD"... */
 
     xSemaphoreTake(s_lock, portMAX_DELAY);
     if (strncmp(type, "RMC", 3) == 0 && n >= 10) {
@@ -110,7 +110,7 @@ static void gnss_task(void *arg)
             } else if (len < LINE_MAX - 1) {
                 line[len++] = c;
             } else {
-                len = 0;   /* overlong line: drop it */
+                len = 0;   /* dòng quá dài: bỏ qua */
             }
         }
     }

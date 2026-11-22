@@ -1,15 +1,15 @@
 /*
- * Theft / abnormal movement detection.
+ * Phát hiện trộm / chuyển động bất thường.
  *
- * Two stages:
- *  1. Wake-up: the MPU6050 hardware motion interrupt (INT pin) fires on any small bump.
- *  2. Confirm: sample at 100 Hz for CONFIRM_WINDOW_MS and count "active" samples
- *     (accel magnitude far from 1 g, or gyro rate above the threshold).
- *     Separately, a tilt change from the armed pose (bike lifted, kickstand
- *     moved, pushed off) triggers on its own, even if it was slow.
+ * Hai giai đoạn:
+ *  1. Đánh thức: ngắt motion phần cứng của MPU6050 (chân INT) kích hoạt khi có va chạm nhỏ bất kỳ.
+ *  2. Xác nhận: lấy mẫu ở 100 Hz trong CONFIRM_WINDOW_MS và đếm số mẫu "active"
+ *     (độ lớn gia tốc lệch xa 1 g, hoặc tốc độ quay vượt ngưỡng).
+ *     Ngoài ra, thay đổi độ nghiêng so với tư thế lúc bật chống trộm (xe bị nhấc,
+ *     chân chống bị gạt, bị dắt đi) tự nó đủ để kích hoạt, kể cả khi diễn ra chậm.
  *
- * This filters out single knocks (wind, someone leaning on the bike) while catching
- * the bike being pushed, lifted or ridden.
+ * Cách này lọc bỏ các cú va chạm đơn lẻ (gió, người dựa vào xe) nhưng vẫn phát hiện
+ * được khi xe bị dắt, nhấc lên hoặc bị chạy đi.
  */
 #include <math.h>
 #include <stdatomic.h>
@@ -31,7 +31,7 @@ static EventGroupHandle_t s_evt;
 static TaskHandle_t s_task;
 static atomic_bool s_enabled;
 static atomic_bool s_rebaseline;
-static float s_ref[3];      /* gravity vector at arming time */
+static float s_ref[3];      /* vector trọng lực tại thời điểm bật chống trộm */
 
 static void IRAM_ATTR mpu_isr(void *arg)
 {
@@ -81,7 +81,7 @@ static void capture_reference(void)
     ESP_LOGI(TAG, "reference pose: %.2f %.2f %.2f g", s_ref[0], s_ref[1], s_ref[2]);
 }
 
-/* Returns true if movement in the confirm window looks like theft. */
+/* Trả về true nếu chuyển động trong cửa sổ xác nhận giống bị trộm. */
 static bool confirm_motion(void)
 {
     const int samples = CONFIG_ATB_CONFIRM_WINDOW_MS / SAMPLE_PERIOD_MS;
@@ -105,9 +105,9 @@ static void motion_task(void *arg)
 {
     uint8_t st;
     while (1) {
-        /* Wake on INT, or every second to catch slow tilting the HPF-based INT misses. */
+        /* Thức dậy khi có INT, hoặc mỗi giây để bắt độ nghiêng chậm mà INT (dựa trên HPF) bỏ sót. */
         uint32_t woke_by_int = ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(1000));
-        mpu6050_read_int_status(s_mpu, &st);   /* clears latched INT */
+        mpu6050_read_int_status(s_mpu, &st);   /* xóa INT đã chốt */
 
         if (!atomic_load(&s_enabled)) {
             continue;

@@ -1,96 +1,96 @@
-# Anti-Theft Motorbike Tracker (ESP32 + ESP-IDF)
+# Thiết bị chống trộm xe máy (ESP32 + ESP-IDF)
 
-An ESP32 device that hides in a motorbike. When the bike is armed and the MPU6050 detects abnormal movement (pushed, lifted, tilted or ridden), the device reads the GPS position from the A60C module and sends an SMS with a Google Maps link to a configured phone number. It keeps sending tracking SMS for a while after that. A 16x2 I2C LCD shows the coordinates and the system status.
+Thiết bị ESP32 được giấu trong xe máy. Khi xe ở trạng thái bật chống trộm và MPU6050 phát hiện chuyển động bất thường (bị dắt, nhấc lên, nghiêng hoặc bị chạy đi), thiết bị đọc vị trí GPS từ module A60C và gửi SMS kèm link Google Maps tới số điện thoại đã cấu hình. Sau đó thiết bị tiếp tục gửi SMS theo dõi thêm một thời gian. Màn hình LCD 16x2 I2C hiển thị tọa độ và trạng thái hệ thống.
 
 ```
             +-----------+     I2C      +-----------+
             |  MPU6050  |<------------>|           |
             +-----------+  INT ------> |           |      UART1 (AT)      +----------------+
-                                       |   ESP32   |<-------------------->|  A60C GSM/GPS  |----> SMS to phone
-            +-----------+     I2C      |           |      UART2 (NMEA)    |  + SIM card    |
+                                       |   ESP32   |<-------------------->|  A60C GSM/GPS  |----> SMS tới điện thoại
+            +-----------+     I2C      |           |      UART2 (NMEA)    |  + thẻ SIM     |
             | LCD 16x2  |<------------>|           |<---------------------|                |
             | (PCF8574) |              +-----------+  RST/DTR/RI -------->+----------------+
             +-----------+
 ```
 
-## Features
+## Tính năng
 
-- **Two-stage motion detection**:
-  1. The MPU6050 hardware motion interrupt wakes the ESP32 on any bump.
-  2. The ESP32 then samples at 100 Hz for 2 s. It confirms theft only if the movement continues, or if the bike's tilt changes by more than 15° from its pose when armed. Single knocks, wind and people leaning on the bike are ignored.
-- **SMS alert** with a clickable `https://maps.google.com/?q=lat,lon` link, speed, satellite count, and whether the fix is live or the last known one.
-- **Tracking mode**: after the first alert, sends N more SMS every T seconds, then re-arms.
-- **LCD** switches between a position page (lat/lon) and a status page (state, satellites, UTC time).
-- Pins, phone number, thresholds and timings are all set in `idf.py menuconfig`.
+- **Phát hiện chuyển động hai giai đoạn**:
+  1. Ngắt motion phần cứng của MPU6050 đánh thức ESP32 khi có bất kỳ va chạm nào.
+  2. Sau đó ESP32 lấy mẫu ở 100 Hz trong 2 s. Chỉ xác nhận bị trộm nếu chuyển động tiếp diễn, hoặc độ nghiêng của xe thay đổi quá 15° so với tư thế lúc bật chống trộm. Các cú va chạm đơn lẻ, gió hay người dựa vào xe đều được bỏ qua.
+- **SMS cảnh báo** có link `https://maps.google.com/?q=lat,lon` bấm được, kèm tốc độ, số vệ tinh, và cho biết vị trí là trực tiếp (live) hay vị trí cuối cùng đã biết.
+- **Chế độ theo dõi**: sau cảnh báo đầu tiên, gửi thêm N tin SMS, mỗi tin cách nhau T giây, rồi tự bật lại chống trộm.
+- **LCD** luân phiên giữa trang vị trí (lat/lon) và trang trạng thái (trạng thái, số vệ tinh, giờ UTC).
+- Chân GPIO, số điện thoại, ngưỡng và thời gian đều cấu hình trong `idf.py menuconfig`.
 
-## Hardware
+## Phần cứng
 
-| Part | Notes |
+| Linh kiện | Ghi chú |
 |---|---|
-| ESP32 DevKit (ESP32-WROOM-32) | Any classic ESP32 board |
-| MPU6050 (GY-521) | Accelerometer + gyroscope, I2C address 0x68 |
-| A60C GSM + GNSS module | Needs a 2G/4G SIM that can send SMS. AT commands on TXD/RXD, NMEA on GNSS_TX |
-| 16x2 LCD with I2C backpack (PCF8574) | Address 0x27 (or 0x3F) |
-| Power | Bike 12 V → buck converter. The GSM module draws **up to 2 A peaks** while transmitting |
+| ESP32 DevKit (ESP32-WROOM-32) | Bo ESP32 classic bất kỳ |
+| MPU6050 (GY-521) | Gia tốc kế + con quay hồi chuyển, địa chỉ I2C 0x68 |
+| Module GSM + GNSS A60C | Cần SIM 2G/4G gửi được SMS. Lệnh AT qua TXD/RXD, NMEA qua GNSS_TX |
+| LCD 16x2 có mạch chuyển I2C (PCF8574) | Địa chỉ 0x27 (hoặc 0x3F) |
+| Nguồn | 12 V từ xe → mạch hạ áp (buck). Module GSM tiêu thụ **dòng đỉnh tới 2 A** khi phát sóng |
 
-## Wiring (default GPIOs, all changeable in menuconfig)
+## Đấu nối (GPIO mặc định, đều đổi được trong menuconfig)
 
 ### MPU6050
 
-| MPU6050 pin | Connect to | Notes |
+| Chân MPU6050 | Nối tới | Ghi chú |
 |---|---|---|
-| VCC | 3V3 | GY-521 boards also accept 5 V |
+| VCC | 3V3 | Bo GY-521 cũng chạy được với 5 V |
 | GND | GND | |
-| SCL | **GPIO22** | Shared I2C bus |
-| SDA | **GPIO21** | Shared I2C bus |
-| XCL | not connected | Auxiliary I2C master, unused |
-| XDA | not connected | (if your board has it) |
-| AD0 | GND | Address 0x68 (tie to 3V3 → 0x69, and change `MPU6050_ADDR_AD0_LOW` in `motion.c`) |
-| INT | **GPIO27** | Motion interrupt, active high |
+| SCL | **GPIO22** | Bus I2C dùng chung |
+| SDA | **GPIO21** | Bus I2C dùng chung |
+| XCL | không nối | I2C master phụ, không dùng |
+| XDA | không nối | (nếu bo có chân này) |
+| AD0 | GND | Địa chỉ 0x68 (nối lên 3V3 → 0x69, và đổi `MPU6050_ADDR_AD0_LOW` trong `motion.c`) |
+| INT | **GPIO27** | Ngắt chuyển động, mức tích cực cao |
 
-### A60C GSM/GNSS module
+### Module GSM/GNSS A60C
 
-| Module pin | Connect to | Notes |
+| Chân module | Nối tới | Ghi chú |
 |---|---|---|
-| VIN | 5 V / 4 V supply (see module datasheet) | **Separate supply, ≥ 2 A.** Add a 470–1000 µF capacitor next to the module |
-| GND | GND | Common ground with the ESP32 |
-| TXD | **GPIO16** (ESP32 RX, UART1) | AT command responses |
-| RXD | **GPIO17** (ESP32 TX, UART1) | AT commands |
-| GNSS_TX | **GPIO26** (ESP32 RX, UART2) | NMEA sentences ($GxRMC, $GxGGA) |
-| GNSS_RX | **GPIO25** (ESP32 TX, UART2) | Optional (GNSS configuration) |
-| RST | **GPIO33** | Hardware reset (active low by default) |
-| DTR | **GPIO32** | Held low = module stays awake (for future sleep support) |
-| RI | **GPIO35** | Ring indicator on incoming SMS (input only; reserved for SMS commands) |
+| VIN | Nguồn 5 V / 4 V (xem datasheet module) | **Nguồn riêng, ≥ 2 A.** Gắn thêm tụ 470–1000 µF sát module |
+| GND | GND | Chung mass với ESP32 |
+| TXD | **GPIO16** (ESP32 RX, UART1) | Phản hồi lệnh AT |
+| RXD | **GPIO17** (ESP32 TX, UART1) | Lệnh AT |
+| GNSS_TX | **GPIO26** (ESP32 RX, UART2) | Câu NMEA ($GxRMC, $GxGGA) |
+| GNSS_RX | **GPIO25** (ESP32 TX, UART2) | Tùy chọn (cấu hình GNSS) |
+| RST | **GPIO33** | Reset phần cứng (mặc định tích cực mức thấp) |
+| DTR | **GPIO32** | Giữ mức thấp = module luôn thức (dành cho hỗ trợ sleep sau này) |
+| RI | **GPIO35** | Báo chuông khi có SMS đến (chỉ là input; dành cho lệnh qua SMS) |
 
-> ⚠️ **Logic levels**: check that the module's UART is 3.3 V. If it is 2.8 V or 1.8 V, or it runs at 5 V, use a level shifter.
+> ⚠️ **Mức logic**: kiểm tra UART của module có phải 3.3 V không. Nếu là 2.8 V hoặc 1.8 V, hoặc chạy 5 V, hãy dùng mạch chuyển mức (level shifter).
 
 ### LCD 16x2 (I2C)
 
-| LCD pin | Connect to |
+| Chân LCD | Nối tới |
 |---|---|
-| VCC | 5 V (most backpacks need 5 V for contrast) |
+| VCC | 5 V (đa số mạch I2C cần 5 V để đủ độ tương phản) |
 | GND | GND |
 | SDA | **GPIO21** |
 | SCL | **GPIO22** |
 
-> When the LCD runs at 5 V, its backpack pull-ups pull SDA/SCL to 5 V. Remove those pull-ups, or use a level shifter, and put 4.7 kΩ pull-ups to 3.3 V on SDA/SCL.
+> Khi LCD chạy 5 V, điện trở kéo lên trên mạch I2C sẽ kéo SDA/SCL lên 5 V. Hãy tháo các điện trở đó, hoặc dùng mạch chuyển mức, và gắn điện trở kéo lên 4.7 kΩ về 3.3 V cho SDA/SCL.
 
-### GPIO summary
+### Tóm tắt GPIO
 
-| GPIO | Function |
+| GPIO | Chức năng |
 |---|---|
 | 21 / 22 | I2C SDA / SCL (MPU6050 + LCD) |
 | 27 | MPU6050 INT |
-| 17 / 16 | UART1 TX / RX → modem AT |
+| 17 / 16 | UART1 TX / RX → AT modem |
 | 25 / 26 | UART2 TX / RX → GNSS NMEA |
 | 33 | Modem RST |
 | 32 | Modem DTR |
 | 35 | Modem RI |
-| 1 / 3 | UART0 (USB console, don't use) |
+| 1 / 3 | UART0 (console USB, không dùng) |
 
-Avoid strapping pins (0, 2, 5, 12, 15) and flash pins (6–11) when you change these.
+Khi đổi chân, tránh các chân strapping (0, 2, 5, 12, 15) và chân flash (6–11).
 
-## Project structure
+## Cấu trúc dự án
 
 ```
 anti_theft_bike/
@@ -99,38 +99,38 @@ anti_theft_bike/
 ├── README.md
 ├── main/
 │   ├── CMakeLists.txt
-│   ├── Kconfig.projbuild     # menuconfig: pins, phone number, thresholds
-│   ├── app.h                 # shared types, states, ports
-│   ├── main.c                # init + alarm state machine + SMS formatting
-│   ├── motion.c              # MPU6050 INT + theft confirmation logic
-│   └── display.c             # LCD pages
+│   ├── Kconfig.projbuild     # menuconfig: chân GPIO, số điện thoại, ngưỡng
+│   ├── app.h                 # kiểu dữ liệu, trạng thái, cổng dùng chung
+│   ├── main.c                # khởi tạo + máy trạng thái báo động + soạn SMS
+│   ├── motion.c              # ngắt MPU6050 INT + logic xác nhận trộm
+│   └── display.c             # các trang LCD
 └── components/
-    ├── mpu6050/              # MPU6050 driver (i2c_master API)
-    ├── lcd_i2c/              # HD44780 over PCF8574 driver
-    ├── gnss/                 # NMEA parser task (RMC, GGA)
-    └── modem/                # AT command layer, SMS sending
+    ├── mpu6050/              # driver MPU6050 (API i2c_master)
+    ├── lcd_i2c/              # driver HD44780 qua PCF8574
+    ├── gnss/                 # task phân tích NMEA (RMC, GGA)
+    └── modem/                # lớp lệnh AT, gửi SMS
 ```
 
-### Software architecture
+### Kiến trúc phần mềm
 
-| Task | Priority | Role |
+| Task | Độ ưu tiên | Vai trò |
 |---|---|---|
-| `motion` | 6 | Wakes on MPU INT (or every 1 s), confirms theft, sets `APP_EVT_THEFT` |
-| `gnss` | 5 | Reads UART2, parses NMEA, keeps the latest fix behind a mutex |
-| `main` (app_main) | 1 | State machine, sends SMS through the modem |
-| `display` | 3 | Updates the LCD every second |
+| `motion` | 6 | Thức dậy khi có MPU INT (hoặc mỗi 1 s), xác nhận trộm, đặt `APP_EVT_THEFT` |
+| `gnss` | 5 | Đọc UART2, phân tích NMEA, giữ vị trí mới nhất sau mutex |
+| `main` (app_main) | 1 | Máy trạng thái, gửi SMS qua modem |
+| `display` | 3 | Cập nhật LCD mỗi giây |
 
-State machine:
+Máy trạng thái:
 
 ```
  DISARMED ──arm──> ARMING ──(ARM_DELAY)──> ARMED ──theft──> ALARM
                      ^                                        │
-                     └────── after TRACK_MAX_SMS tracking SMS ┘
+                     └────── sau TRACK_MAX_SMS tin theo dõi ──┘
 ```
 
-## Build and flash
+## Build và nạp chương trình
 
-Requires ESP-IDF v5.2 or newer (uses the new `i2c_master` driver). Tested against v6.x.
+Yêu cầu ESP-IDF v5.2 trở lên (dùng driver `i2c_master` mới). Đã thử với v6.x.
 
 ```bash
 . $HOME/esp-idf/esp-idf/export.sh
@@ -140,13 +140,13 @@ idf.py menuconfig          # → "Anti-Theft Bike Configuration"
 idf.py -p /dev/ttyUSB0 flash monitor
 ```
 
-In **menuconfig → Anti-Theft Bike Configuration**, set at least:
+Trong **menuconfig → Anti-Theft Bike Configuration**, tối thiểu cần đặt:
 
-- **Modem / SMS → Phone number**: e.g. `+84912345678`
-- **Modem / SMS → GNSS enable command**: the default is `AT+GPS=1` (Ai-Thinker A9G style). Check the A60C AT manual and change it if needed.
-- **Pin assignment**: if your wiring differs from the table above.
+- **Modem / SMS → Phone number**: ví dụ `+84912345678`
+- **Modem / SMS → GNSS enable command**: mặc định là `AT+GPS=1` (kiểu Ai-Thinker A9G). Kiểm tra tài liệu lệnh AT của A60C và đổi nếu cần.
+- **Pin assignment**: nếu cách đấu nối khác với bảng ở trên.
 
-## Example SMS
+## SMS mẫu
 
 ```
 ALERT! Bike moved.
@@ -154,37 +154,37 @@ https://maps.google.com/?q=21.028511,105.804817
 Spd:0km/h Sat:8 LIVE
 ```
 
-## Tuning motion detection
+## Tinh chỉnh phát hiện chuyển động
 
-| Option | Default | Effect |
+| Tùy chọn | Mặc định | Tác dụng |
 |---|---|---|
-| `ATB_MPU_MOT_THR` | 20 (~40 mg) | Hardware wake sensitivity. Lower = wakes more often |
-| `ATB_ACCEL_THR_MG` | 150 mg | Accel deviation from 1 g that counts as "active" |
-| `ATB_GYRO_THR_DPS` | 20 °/s | Rotation rate that counts as "active" |
-| `ATB_CONFIRM_WINDOW_MS` | 2000 | How long to watch after a wake-up |
-| `ATB_CONFIRM_MIN_ACTIVE` | 40 | Active samples (of 200) needed to trigger |
-| `ATB_TILT_THR_DEG` | 15° | Tilt change from the armed pose that triggers on its own |
+| `ATB_MPU_MOT_THR` | 20 (~40 mg) | Độ nhạy đánh thức phần cứng. Càng thấp = càng hay thức dậy |
+| `ATB_ACCEL_THR_MG` | 150 mg | Độ lệch gia tốc so với 1 g được tính là "active" |
+| `ATB_GYRO_THR_DPS` | 20 °/s | Tốc độ quay được tính là "active" |
+| `ATB_CONFIRM_WINDOW_MS` | 2000 | Thời gian theo dõi sau khi thức dậy |
+| `ATB_CONFIRM_MIN_ACTIVE` | 40 | Số mẫu active (trên 200) cần để kích hoạt |
+| `ATB_TILT_THR_DEG` | 15° | Mức thay đổi độ nghiêng so với tư thế lúc bật chống trộm, tự nó đủ để kích hoạt |
 
-To tune, run `idf.py monitor` and watch the `motion: confirm: active=X/200 tilt=Y` log lines while you shake, push and lean on the bike.
+Để tinh chỉnh, chạy `idf.py monitor` và theo dõi các dòng log `motion: confirm: active=X/200 tilt=Y` trong lúc lắc, dắt và dựa vào xe.
 
-## Troubleshooting
+## Xử lý sự cố
 
-| Symptom | Check |
+| Hiện tượng | Kiểm tra |
 |---|---|
-| `no answer to AT` | TX/RX swapped? Baud rate (try 9600/115200)? Module powered with ≥ 2 A? |
-| `SIM not ready` | SIM inserted the right way? PIN lock disabled? |
-| Brownout / reboot when SMS is sent | Power supply is too weak. Add a bulk capacitor and use a separate regulator |
-| `GPS searching...` forever | GNSS antenna connected and has a view of the sky? GNSS enable command right? Cold start can take 1–5 min |
-| `WHO_AM_I = 0x70` warning | MPU6050 clone, usually fine |
-| LCD blank / boxes | Adjust the contrast potentiometer. Try address 0x3F |
+| `no answer to AT` | Đấu ngược TX/RX? Baud rate (thử 9600/115200)? Module được cấp nguồn ≥ 2 A? |
+| `SIM not ready` | Lắp SIM đúng chiều? Đã tắt mã PIN? |
+| Sụt áp (brownout) / khởi động lại khi gửi SMS | Nguồn quá yếu. Gắn thêm tụ lớn và dùng mạch ổn áp riêng |
+| `GPS searching...` mãi không hết | Đã gắn anten GNSS và anten nhìn thấy bầu trời? Lệnh bật GNSS đúng chưa? Cold start có thể mất 1–5 phút |
+| Cảnh báo `WHO_AM_I = 0x70` | MPU6050 bản clone, thường vẫn chạy tốt |
+| LCD trắng / hiện ô vuông | Chỉnh biến trở độ tương phản. Thử địa chỉ 0x3F |
 
-## Roadmap / TODO
+## Lộ trình / TODO
 
-- [ ] Arm/disarm by SMS command (`ARM`, `DISARM`, `STATUS`) from the owner's number (use the RI pin + `AT+CMGR`)
-- [ ] Physical arm switch, or BLE/RFID key fob
-- [ ] Siren / buzzer output
-- [ ] Save settings in NVS (phone number, armed state across reboot)
-- [ ] Deep sleep with the MPU INT as the wake source, to save the bike battery
-- [ ] Monitor the bike battery voltage (ADC) and send a "power cut" alert
-- [ ] Retry `modem_init()` when it fails, and watch network registration
-- [ ] Send the position over GPRS/MQTT as well as SMS
+- [ ] Bật/tắt chống trộm bằng lệnh SMS (`ARM`, `DISARM`, `STATUS`) từ số của chủ xe (dùng chân RI + `AT+CMGR`)
+- [ ] Công tắc bật chống trộm vật lý, hoặc chìa khóa BLE/RFID
+- [ ] Ngõ ra còi / buzzer
+- [ ] Lưu cấu hình vào NVS (số điện thoại, trạng thái chống trộm qua các lần khởi động lại)
+- [ ] Deep sleep với MPU INT làm nguồn đánh thức, để tiết kiệm ắc quy xe
+- [ ] Giám sát điện áp ắc quy xe (ADC) và gửi cảnh báo "mất nguồn"
+- [ ] Thử lại `modem_init()` khi thất bại, và giám sát đăng ký mạng
+- [ ] Gửi vị trí qua GPRS/MQTT bên cạnh SMS

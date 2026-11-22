@@ -1,6 +1,6 @@
 /*
- * HD44780 character LCD over a PCF8574 I2C backpack, 4-bit mode.
- * Common backpack wiring: P0=RS, P1=RW, P2=EN, P3=Backlight, P4..P7=D4..D7.
+ * LCD ký tự HD44780 qua mạch chuyển I2C PCF8574, chế độ 4-bit.
+ * Đấu nối phổ biến của mạch chuyển: P0=RS, P1=RW, P2=EN, P3=Đèn nền, P4..P7=D4..D7.
  */
 #include <stdlib.h>
 #include <string.h>
@@ -69,7 +69,7 @@ esp_err_t lcd_create(i2c_master_bus_handle_t bus, uint8_t addr, uint8_t cols, ui
         return ret;
     }
 
-    /* HD44780 init sequence for 4-bit mode (datasheet fig. 24). */
+    /* Trình tự khởi tạo HD44780 cho chế độ 4-bit (datasheet hình 24). */
     vTaskDelay(pdMS_TO_TICKS(50));
     ESP_GOTO_ON_ERROR(expander_write(l, 0), err, TAG, "LCD not responding at 0x%02X", addr);
     ESP_GOTO_ON_ERROR(write_nibble(l, 0x30, 0), err, TAG, "init");
@@ -79,9 +79,9 @@ esp_err_t lcd_create(i2c_master_bus_handle_t bus, uint8_t addr, uint8_t cols, ui
     ESP_GOTO_ON_ERROR(write_nibble(l, 0x30, 0), err, TAG, "init");
     ESP_GOTO_ON_ERROR(write_nibble(l, 0x20, 0), err, TAG, "init");   /* 4-bit */
 
-    ESP_GOTO_ON_ERROR(cmd(l, 0x28), err, TAG, "init");   /* 4-bit, 2 lines, 5x8 */
-    ESP_GOTO_ON_ERROR(cmd(l, 0x0C), err, TAG, "init");   /* display on, cursor off */
-    ESP_GOTO_ON_ERROR(cmd(l, 0x06), err, TAG, "init");   /* entry mode: increment */
+    ESP_GOTO_ON_ERROR(cmd(l, 0x28), err, TAG, "init");   /* 4-bit, 2 dòng, 5x8 */
+    ESP_GOTO_ON_ERROR(cmd(l, 0x0C), err, TAG, "init");   /* bật hiển thị, tắt con trỏ */
+    ESP_GOTO_ON_ERROR(cmd(l, 0x06), err, TAG, "init");   /* chế độ nhập: tăng dần */
     ESP_GOTO_ON_ERROR(lcd_clear(l), err, TAG, "init");
 
     *out = l;

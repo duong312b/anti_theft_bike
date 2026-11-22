@@ -17,7 +17,7 @@ static const char *TAG = "modem";
 static uart_port_t s_uart;
 static SemaphoreHandle_t s_lock;
 
-/* Read from the UART until `expect`/"ERROR" shows up or the timeout expires. */
+/* Đọc UART cho tới khi thấy `expect`/"ERROR" hoặc hết thời gian chờ. */
 static esp_err_t wait_for(const char *expect, int timeout_ms, char *out, size_t out_len)
 {
     char buf[RESP_MAX];
@@ -39,7 +39,7 @@ static esp_err_t wait_for(const char *expect, int timeout_ms, char *out, size_t 
                 break;
             }
             if (len >= sizeof(buf) - 1) {
-                /* keep the tail so a reply split across reads is still found */
+                /* giữ lại phần đuôi để vẫn tìm thấy phản hồi bị tách qua nhiều lần đọc */
                 memmove(buf, buf + len / 2, len - len / 2);
                 len -= len / 2;
             }
@@ -86,17 +86,17 @@ static esp_err_t gpio_setup(const modem_config_t *cfg)
     if (cfg->rst_gpio >= 0) {
         gpio_config_t io = { .pin_bit_mask = 1ULL << cfg->rst_gpio, .mode = GPIO_MODE_OUTPUT };
         ESP_RETURN_ON_ERROR(gpio_config(&io), TAG, "rst");
-        gpio_set_level(cfg->rst_gpio, cfg->rst_active_low ? 1 : 0);   /* not in reset */
+        gpio_set_level(cfg->rst_gpio, cfg->rst_active_low ? 1 : 0);   /* không ở trạng thái reset */
     }
     if (cfg->dtr_gpio >= 0) {
         gpio_config_t io = { .pin_bit_mask = 1ULL << cfg->dtr_gpio, .mode = GPIO_MODE_OUTPUT };
         ESP_RETURN_ON_ERROR(gpio_config(&io), TAG, "dtr");
-        gpio_set_level(cfg->dtr_gpio, 0);   /* DTR low: keep modem out of sleep */
+        gpio_set_level(cfg->dtr_gpio, 0);   /* DTR mức thấp: giữ modem không ngủ */
     }
     if (cfg->ri_gpio >= 0) {
         gpio_config_t io = { .pin_bit_mask = 1ULL << cfg->ri_gpio, .mode = GPIO_MODE_INPUT };
         ESP_RETURN_ON_ERROR(gpio_config(&io), TAG, "ri");
-        /* TODO: add an ISR on RI to read incoming SMS commands (ARM / DISARM / STATUS). */
+        /* TODO: thêm ISR trên RI để đọc lệnh SMS đến (ARM / DISARM / STATUS). */
     }
     return ESP_OK;
 }
@@ -124,20 +124,20 @@ esp_err_t modem_init(const modem_config_t *cfg)
     hw_reset(cfg);
     ESP_LOGI(TAG, "waiting for modem to boot...");
 
-    /* 1. Sync: the module needs a few seconds after reset. */
+    /* 1. Đồng bộ: module cần vài giây sau khi reset. */
     esp_err_t r = ESP_FAIL;
     for (int i = 0; i < 30 && r != ESP_OK; i++) {
         r = modem_at("AT", "OK", 1000, NULL, 0);
     }
     ESP_RETURN_ON_ERROR(r, TAG, "no answer to AT (check TX/RX swap, baud, power)");
 
-    modem_at("ATE0", "OK", 1000, NULL, 0);                   /* echo off */
-    modem_at("AT+CMEE=2", "OK", 1000, NULL, 0);              /* verbose errors */
-    ESP_RETURN_ON_ERROR(modem_at("AT+CMGF=1", "OK", 2000, NULL, 0), TAG, "CMGF");   /* SMS text mode */
+    modem_at("ATE0", "OK", 1000, NULL, 0);                   /* tắt echo */
+    modem_at("AT+CMEE=2", "OK", 1000, NULL, 0);              /* báo lỗi chi tiết */
+    ESP_RETURN_ON_ERROR(modem_at("AT+CMGF=1", "OK", 2000, NULL, 0), TAG, "CMGF");   /* chế độ SMS dạng text */
     modem_at("AT+CSCS=\"GSM\"", "OK", 1000, NULL, 0);
-    modem_at("AT+CNMI=2,1,0,0,0", "OK", 1000, NULL, 0);      /* notify new SMS (for future commands) */
+    modem_at("AT+CNMI=2,1,0,0,0", "OK", 1000, NULL, 0);      /* báo có SMS mới (cho lệnh SMS sau này) */
 
-    /* 2. SIM + network. */
+    /* 2. SIM + mạng. */
     if (modem_at("AT+CPIN?", "READY", 5000, NULL, 0) != ESP_OK) {
         ESP_LOGW(TAG, "SIM not ready (inserted? PIN locked?)");
     }
@@ -146,7 +146,7 @@ esp_err_t modem_init(const modem_config_t *cfg)
     }
     ESP_LOGI(TAG, "registered=%d rssi=%d", modem_is_registered(), modem_get_rssi());
 
-    /* 3. Turn GNSS on (module specific). */
+    /* 3. Bật GNSS (tùy theo module). */
     if (cfg->gnss_enable_cmd && cfg->gnss_enable_cmd[0]) {
         if (modem_at(cfg->gnss_enable_cmd, "OK", 5000, NULL, 0) != ESP_OK) {
             ESP_LOGW(TAG, "'%s' failed - check the GNSS enable command for your module", cfg->gnss_enable_cmd);
@@ -161,7 +161,7 @@ bool modem_is_registered(void)
     if (modem_at("AT+CREG?", "OK", 2000, resp, sizeof(resp)) != ESP_OK) {
         return false;
     }
-    /* +CREG: <n>,<stat>  stat 1 = home, 5 = roaming */
+    /* +CREG: <n>,<stat>  stat 1 = mạng nhà, 5 = chuyển vùng */
     char *p = strstr(resp, "+CREG:");
     if (!p || !(p = strchr(p, ','))) {
         return false;
@@ -191,9 +191,9 @@ esp_err_t modem_send_sms(const char *number, const char *text)
         uart_write_bytes(s_uart, text, strlen(text));
         const char ctrl_z = 0x1A;
         uart_write_bytes(s_uart, &ctrl_z, 1);
-        r = wait_for("+CMGS", 60000, NULL, 0);   /* network can take a while */
+        r = wait_for("+CMGS", 60000, NULL, 0);   /* mạng có thể mất một lúc */
     } else {
-        const char esc = 0x1B;   /* abort the prompt if we got stuck */
+        const char esc = 0x1B;   /* hủy dấu nhắc nếu bị kẹt */
         uart_write_bytes(s_uart, &esc, 1);
     }
     xSemaphoreGive(s_lock);

@@ -58,13 +58,13 @@ esp_err_t mpu6050_create(i2c_master_bus_handle_t bus, uint8_t addr, mpu6050_hand
     uint8_t who = 0;
     ESP_GOTO_ON_ERROR(rd(d, REG_WHO_AM_I, &who, 1), err, TAG, "WHO_AM_I read failed (check wiring/AD0)");
     if (who != 0x68) {
-        /* Many clone chips answer 0x70/0x72/0x98; they usually still work. */
+        /* Nhiều chip clone trả về 0x70/0x72/0x98; thường vẫn hoạt động. */
         ESP_LOGW(TAG, "WHO_AM_I = 0x%02X (expected 0x68), continuing", who);
     }
 
-    ESP_GOTO_ON_ERROR(wr(d, REG_PWR_MGMT_1, 0x80), err, TAG, "reset");     /* device reset        */
+    ESP_GOTO_ON_ERROR(wr(d, REG_PWR_MGMT_1, 0x80), err, TAG, "reset");     /* reset thiết bị      */
     vTaskDelay(pdMS_TO_TICKS(100));
-    ESP_GOTO_ON_ERROR(wr(d, REG_PWR_MGMT_1, 0x01), err, TAG, "wake");      /* wake, PLL X-gyro clk */
+    ESP_GOTO_ON_ERROR(wr(d, REG_PWR_MGMT_1, 0x01), err, TAG, "wake");      /* đánh thức, clock PLL X-gyro */
     ESP_GOTO_ON_ERROR(wr(d, REG_SMPLRT_DIV, 9), err, TAG, "smplrt");       /* 1 kHz / (1+9) = 100 Hz */
     ESP_GOTO_ON_ERROR(wr(d, REG_CONFIG, 0x03), err, TAG, "dlpf");          /* DLPF ~44 Hz         */
     ESP_GOTO_ON_ERROR(wr(d, REG_GYRO_CONFIG, 0x00), err, TAG, "gyro");     /* +-250 dps           */
@@ -99,11 +99,11 @@ esp_err_t mpu6050_read(mpu6050_handle_t d, mpu6050_data_t *out)
 
 esp_err_t mpu6050_enable_motion_int(mpu6050_handle_t d, uint8_t thr, uint8_t dur_ms)
 {
-    /* Motion detection runs on high-pass-filtered accel data: ACCEL_HPF = 5 Hz, keep +-2 g. */
+    /* Phát hiện chuyển động chạy trên dữ liệu gia tốc đã lọc thông cao: ACCEL_HPF = 5 Hz, giữ +-2 g. */
     ESP_RETURN_ON_ERROR(wr(d, REG_ACCEL_CONFIG, 0x01), TAG, "hpf");
     ESP_RETURN_ON_ERROR(wr(d, REG_MOT_THR, thr), TAG, "mot_thr");
     ESP_RETURN_ON_ERROR(wr(d, REG_MOT_DUR, dur_ms), TAG, "mot_dur");
-    /* INT active high, push-pull, latched until any read clears it. */
+    /* INT tích cực mức cao, push-pull, được chốt cho tới khi có lần đọc xóa nó. */
     ESP_RETURN_ON_ERROR(wr(d, REG_INT_PIN_CFG, 0x30), TAG, "int_pin_cfg");
     ESP_RETURN_ON_ERROR(wr(d, REG_INT_ENABLE, 0x40), TAG, "int_enable");   /* MOT_EN */
     uint8_t dummy;
