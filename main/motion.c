@@ -25,6 +25,8 @@ static const char *TAG = "motion";
 
 #define SAMPLE_PERIOD_MS 10
 #define RAD2DEG          57.29578f
+#define MOT_INT_BIT      0x40        /* INT_STATUS.MOT_INT */
+#define USE_INT_PIN      (CONFIG_ATB_MPU_INT_GPIO >= 0)
 
 static mpu6050_handle_t s_mpu;
 static EventGroupHandle_t s_evt;
@@ -33,12 +35,14 @@ static atomic_bool s_enabled;
 static atomic_bool s_rebaseline;
 static float s_ref[3];      /* vector trọng lực tại thời điểm bật chống trộm */
 
+#if USE_INT_PIN
 static void IRAM_ATTR mpu_isr(void *arg)
 {
     BaseType_t hp = pdFALSE;
     vTaskNotifyGiveFromISR(s_task, &hp);
     portYIELD_FROM_ISR(hp);
 }
+#endif
 
 static float tilt_deg(const mpu6050_data_t *d)
 {
@@ -104,10 +108,26 @@ static bool confirm_motion(void)
 static void motion_task(void *arg)
 {
     uint8_t st;
+#if !USE_INT_PIN
+    const int polls_per_tilt_check = 1000 / CONFIG_ATB_MPU_POLL_MS;
+    int polls = 0;
+#endif
     while (1) {
+#if USE_INT_PIN
         /* Thức dậy khi có INT, hoặc mỗi giây để bắt độ nghiêng chậm mà INT (dựa trên HPF) bỏ sót. */
         uint32_t woke_by_int = ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(1000));
         mpu6050_read_int_status(s_mpu, &st);   /* xóa INT đã chốt */
+#else
+        /* Không có dây INT: đọc cờ MOT_INT đã chốt qua I2C. Kiểm tra độ nghiêng chậm mỗi ~1 s. */
+        bool notified = ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(CONFIG_ATB_MPU_POLL_MS)) != 0;
+        st = 0;
+        mpu6050_read_int_status(s_mpu, &st);   /* đọc cũng là xóa */
+        uint32_t woke_by_int = (st & MOT_INT_BIT) != 0;
+        if (!woke_by_int && !notified && ++polls < polls_per_tilt_check) {
+            continue;
+        }
+        polls = 0;
+#endif
 
         if (!atomic_load(&s_enabled)) {
             continue;
@@ -145,6 +165,11 @@ esp_err_t motion_start(i2c_master_bus_handle_t bus, EventGroupHandle_t evt)
     BaseType_t ok = xTaskCreate(motion_task, "motion", 4096, NULL, 6, &s_task);
     ESP_RETURN_ON_FALSE(ok == pdPASS, ESP_ERR_NO_MEM, TAG, "task");
 
+#if !USE_INT_PIN
+    ESP_LOGI(TAG, "INT pin not connected, polling INT_STATUS every %d ms", CONFIG_ATB_MPU_POLL_MS);
+    return ESP_OK;
+#else
+
     gpio_config_t io = {
         .pin_bit_mask = 1ULL << CONFIG_ATB_MPU_INT_GPIO,
         .mode = GPIO_MODE_INPUT,
@@ -156,6 +181,7 @@ esp_err_t motion_start(i2c_master_bus_handle_t bus, EventGroupHandle_t evt)
     ESP_RETURN_ON_FALSE(r == ESP_OK || r == ESP_ERR_INVALID_STATE, r, TAG, "isr service");
     ESP_RETURN_ON_ERROR(gpio_isr_handler_add(CONFIG_ATB_MPU_INT_GPIO, mpu_isr, NULL), TAG, "isr add");
     return ESP_OK;
+#endif
 }
 
 void motion_arm(void)

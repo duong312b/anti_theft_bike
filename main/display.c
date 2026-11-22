@@ -34,9 +34,9 @@ static void display_task(void *arg)
             snprintf(l1, sizeof(l1), "Lon:%11.6f", fix.lon);
         } else if (page == 0) {
             snprintf(l0, sizeof(l0), "GPS searching...");
-            snprintf(l1, sizeof(l1), "Sat:%02u", fix.satellites);
+            snprintf(l1, sizeof(l1), "Sat:%02u", (unsigned)(fix.satellites % 100));
         } else {
-            snprintf(l0, sizeof(l0), "%-9s Sat:%02u", app_state_str(app_get_state()), fix.satellites);
+            snprintf(l0, sizeof(l0), "%-9.9s Sat:%02u", app_state_str(app_get_state()), (unsigned)(fix.satellites % 100));
             /* utc_time có dạng "hhmmss" */
             snprintf(l1, sizeof(l1), "%-7s %.2s:%.2s:%.2s", fix.valid ? "GPS OK" : "NO FIX",
                      fix.utc_time, fix.utc_time + 2, fix.utc_time + 4);

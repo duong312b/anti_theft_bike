@@ -5,12 +5,14 @@ Thiết bị ESP32 được giấu trong xe máy. Khi xe ở trạng thái bật
 ```
             +-----------+     I2C      +-----------+
             |  MPU6050  |<------------>|           |
-            +-----------+  INT ------> |           |      UART1 (AT)      +----------------+
+            +-----------+              |           |      UART1 (AT)      +----------------+
                                        |   ESP32   |<-------------------->|  A60C GSM/GPS  |----> SMS tới điện thoại
             +-----------+     I2C      |           |      UART2 (NMEA)    |  + thẻ SIM     |
             | LCD 16x2  |<------------>|           |<---------------------|                |
-            | (PCF8574) |              +-----------+  RST/DTR/RI -------->+----------------+
-            +-----------+
+            | (PCF8574) |              |           |                      +----------------+
+            +-----------+              +-----------+
+                                         | GPIO23
+                                       [R1 1k]--> Còi LS1
 ```
 
 ## Tính năng
@@ -30,10 +32,13 @@ Thiết bị ESP32 được giấu trong xe máy. Khi xe ở trạng thái bật
 | ESP32 DevKit (ESP32-WROOM-32) | Bo ESP32 classic bất kỳ |
 | MPU6050 (GY-521) | Gia tốc kế + con quay hồi chuyển, địa chỉ I2C 0x68 |
 | Module GSM + GNSS A60C | Cần SIM 2G/4G gửi được SMS. Lệnh AT qua TXD/RXD, NMEA qua GNSS_TX |
-| LCD 16x2 có mạch chuyển I2C (PCF8574) | Địa chỉ 0x27 (hoặc 0x3F) |
+| LCD 16x2 có mạch chuyển I2C (PCF8574) | Địa chỉ 0x27 (hoặc 0x3F), cắm vào header P1 |
+| Còi LS1 + điện trở R1 1 kΩ | Còi chủ động (mặc định) hoặc thụ động, trên GPIO23 |
 | Nguồn | 12 V từ xe → mạch hạ áp (buck). Module GSM tiêu thụ **dòng đỉnh tới 2 A** khi phát sóng |
 
 ## Đấu nối (GPIO mặc định, đều đổi được trong menuconfig)
+
+GPIO mặc định khớp với schematic/PCB (U1 = ESP32 DevKit V1 38 chân, P1 = header LCD, P2 = header module GSM/GNSS, MU1 = MPU6050, LS1/R1 = còi).
 
 ### MPU6050
 
@@ -46,21 +51,21 @@ Thiết bị ESP32 được giấu trong xe máy. Khi xe ở trạng thái bật
 | XCL | không nối | I2C master phụ, không dùng |
 | XDA | không nối | (nếu bo có chân này) |
 | AD0 | GND | Địa chỉ 0x68 (nối lên 3V3 → 0x69, và đổi `MPU6050_ADDR_AD0_LOW` trong `motion.c`) |
-| INT | **GPIO27** | Ngắt chuyển động, mức tích cực cao |
+| INT | không nối | PCB không đi dây INT. Firmware đọc cờ `MOT_INT` qua I2C mỗi 100 ms (`ATB_MPU_POLL_MS`). Nếu nối INT vào một GPIO, đặt `ATB_MPU_INT_GPIO` |
 
 ### Module GSM/GNSS A60C
 
-| Chân module | Nối tới | Ghi chú |
-|---|---|---|
-| VIN | Nguồn 5 V / 4 V (xem datasheet module) | **Nguồn riêng, ≥ 2 A.** Gắn thêm tụ 470–1000 µF sát module |
-| GND | GND | Chung mass với ESP32 |
-| TXD | **GPIO16** (ESP32 RX, UART1) | Phản hồi lệnh AT |
-| RXD | **GPIO17** (ESP32 TX, UART1) | Lệnh AT |
-| GNSS_TX | **GPIO26** (ESP32 RX, UART2) | Câu NMEA ($GxRMC, $GxGGA) |
-| GNSS_RX | **GPIO25** (ESP32 TX, UART2) | Tùy chọn (cấu hình GNSS) |
-| RST | **GPIO33** | Reset phần cứng (mặc định tích cực mức thấp) |
-| DTR | **GPIO32** | Giữ mức thấp = module luôn thức (dành cho hỗ trợ sleep sau này) |
-| RI | **GPIO35** | Báo chuông khi có SMS đến (chỉ là input; dành cho lệnh qua SMS) |
+| Chân P2 | Chân module | Nối tới | Ghi chú |
+|---|---|---|---|
+| 9 | VIN | +5 V | **Nguồn ≥ 2 A.** Gắn thêm tụ 470–1000 µF sát module |
+| 8 | GND | GND | Chung mass với ESP32 |
+| 5 | TXD | **GPIO16** (ESP32 RX, UART1) | Phản hồi lệnh AT |
+| 6 | RXD | **GPIO4** (ESP32 TX, UART1) | Lệnh AT |
+| 1 | GNSS_TX | **GPIO5** (ESP32 RX, UART2) | Câu NMEA ($GxRMC, $GxGGA) |
+| 2 | GNSS_RX | **GPIO17** (ESP32 TX, UART2) | Tùy chọn (cấu hình GNSS) |
+| – | RST / DTR / RI | không nối | PCB không đi dây, firmware đặt -1 (bỏ qua reset cứng, DTR, RI) |
+
+> GPIO5 là chân strapping, nhưng mức cao mặc định của nó trùng với mức nghỉ (idle) của đường TX nên module không làm hỏng quá trình khởi động.
 
 > ⚠️ **Mức logic**: kiểm tra UART của module có phải 3.3 V không. Nếu là 2.8 V hoặc 1.8 V, hoặc chạy 5 V, hãy dùng mạch chuyển mức (level shifter).
 
@@ -73,19 +78,33 @@ Thiết bị ESP32 được giấu trong xe máy. Khi xe ở trạng thái bật
 | SDA | **GPIO21** |
 | SCL | **GPIO22** |
 
+(Header P1: 1 = GND, 2 = +5 V, 3 = SDA, 4 = SCL.)
+
 > Khi LCD chạy 5 V, điện trở kéo lên trên mạch I2C sẽ kéo SDA/SCL lên 5 V. Hãy tháo các điện trở đó, hoặc dùng mạch chuyển mức, và gắn điện trở kéo lên 4.7 kΩ về 3.3 V cho SDA/SCL.
+
+### Còi (LS1)
+
+GPIO23 → R1 1 kΩ → LS1(+), LS1(−) → GND.
+
+| Sự kiện | Âm thanh |
+|---|---|
+| Khởi động | 1 tiếng bíp ngắn |
+| Bắt đầu bật chống trộm (ARMING) | 2 tiếng bíp |
+| Đã bật chống trộm (ARMED) | 1 tiếng bíp dài |
+| Phát hiện trộm (ALARM) | Hú còi ngắt quãng trong `ATB_BUZZER_ALARM_S` giây (0 = tới khi hết chế độ theo dõi) |
+
+Cấu hình trong **menuconfig → Buzzer**: còi chủ động/thụ động (`ATB_BUZZER_PASSIVE`, thụ động thì phát PWM `ATB_BUZZER_FREQ_HZ`), đảo mức (`ATB_BUZZER_ACTIVE_LOW`), tắt tiếng bíp phản hồi (`ATB_BUZZER_FEEDBACK`).
+
+> GPIO chỉ cấp khoảng 2 mA qua R1 1 kΩ, đủ cho còi chủ động 3 V loại nhỏ. Nếu còi kêu nhỏ (ví dụ còi 5 V), dùng transistor NPN (S8050/2N2222) để đóng cắt còi.
 
 ### Tóm tắt GPIO
 
 | GPIO | Chức năng |
 |---|---|
 | 21 / 22 | I2C SDA / SCL (MPU6050 + LCD) |
-| 27 | MPU6050 INT |
-| 17 / 16 | UART1 TX / RX → AT modem |
-| 25 / 26 | UART2 TX / RX → GNSS NMEA |
-| 33 | Modem RST |
-| 32 | Modem DTR |
-| 35 | Modem RI |
+| 4 / 16 | UART1 TX / RX → AT modem |
+| 17 / 5 | UART2 TX / RX → GNSS NMEA |
+| 23 | Còi (LS1 qua R1) |
 | 1 / 3 | UART0 (console USB, không dùng) |
 
 Khi đổi chân, tránh các chân strapping (0, 2, 5, 12, 15) và chân flash (6–11).
@@ -103,7 +122,8 @@ anti_theft_bike/
 │   ├── app.h                 # kiểu dữ liệu, trạng thái, cổng dùng chung
 │   ├── main.c                # khởi tạo + máy trạng thái báo động + soạn SMS
 │   ├── motion.c              # ngắt MPU6050 INT + logic xác nhận trộm
-│   └── display.c             # các trang LCD
+│   ├── display.c             # các trang LCD
+│   └── buzzer.c              # còi: bíp phản hồi + hú còi khi báo động
 └── components/
     ├── mpu6050/              # driver MPU6050 (API i2c_master)
     ├── lcd_i2c/              # driver HD44780 qua PCF8574
@@ -115,10 +135,11 @@ anti_theft_bike/
 
 | Task | Độ ưu tiên | Vai trò |
 |---|---|---|
-| `motion` | 6 | Thức dậy khi có MPU INT (hoặc mỗi 1 s), xác nhận trộm, đặt `APP_EVT_THEFT` |
+| `motion` | 6 | Đọc cờ MOT_INT mỗi 100 ms (hoặc thức dậy khi có MPU INT nếu nối dây), xác nhận trộm, đặt `APP_EVT_THEFT` |
 | `gnss` | 5 | Đọc UART2, phân tích NMEA, giữ vị trí mới nhất sau mutex |
 | `main` (app_main) | 1 | Máy trạng thái, gửi SMS qua modem |
 | `display` | 3 | Cập nhật LCD mỗi giây |
+| `buzzer` | 4 | Phát tiếng bíp / còi hú theo lệnh, không chặn task gọi |
 
 Máy trạng thái:
 
@@ -182,7 +203,7 @@ Spd:0km/h Sat:8 LIVE
 
 - [ ] Bật/tắt chống trộm bằng lệnh SMS (`ARM`, `DISARM`, `STATUS`) từ số của chủ xe (dùng chân RI + `AT+CMGR`)
 - [ ] Công tắc bật chống trộm vật lý, hoặc chìa khóa BLE/RFID
-- [ ] Ngõ ra còi / buzzer
+- [x] Ngõ ra còi / buzzer
 - [ ] Lưu cấu hình vào NVS (số điện thoại, trạng thái chống trộm qua các lần khởi động lại)
 - [ ] Deep sleep với MPU INT làm nguồn đánh thức, để tiết kiệm ắc quy xe
 - [ ] Giám sát điện áp ắc quy xe (ADC) và gửi cảnh báo "mất nguồn"

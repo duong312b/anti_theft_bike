@@ -86,6 +86,12 @@ static i2c_master_bus_handle_t i2c_init(void)
 void app_main(void)
 {
     s_evt = xEventGroupCreate();
+    if (buzzer_start() != ESP_OK) {
+        ESP_LOGE(TAG, "buzzer init failed");
+    }
+#if CONFIG_ATB_BUZZER_FEEDBACK
+    buzzer_beep(1, 80);   /* đã khởi động */
+#endif
     i2c_master_bus_handle_t bus = i2c_init();
 
     /* Khởi tạo LCD trước để người dùng thấy tiến trình khởi động. Thiếu LCD vẫn chạy tiếp. */
@@ -139,17 +145,27 @@ void app_main(void)
 
         case APP_ARMING:
             ESP_LOGI(TAG, "arming in %d s", CONFIG_ATB_ARM_DELAY_S);
+            buzzer_stop();
+#if CONFIG_ATB_BUZZER_FEEDBACK
+            buzzer_beep(2, 100);
+#endif
             vTaskDelay(pdMS_TO_TICKS(CONFIG_ATB_ARM_DELAY_S * 1000));
             xEventGroupClearBits(s_evt, APP_EVT_THEFT);
             motion_arm();
             s_state = APP_ARMED;
             ESP_LOGI(TAG, "ARMED");
+#if CONFIG_ATB_BUZZER_FEEDBACK
+            buzzer_beep(1, 400);
+#endif
             break;
 
         case APP_ARMED:
             if (xEventGroupWaitBits(s_evt, APP_EVT_THEFT, pdTRUE, pdFALSE, pdMS_TO_TICKS(1000)) & APP_EVT_THEFT) {
                 s_state = APP_ALARM;
                 sms_sent = 0;
+#ifdef CONFIG_ATB_BUZZER_ALARM_S
+                buzzer_siren(CONFIG_ATB_BUZZER_ALARM_S);   /* kêu trước, SMS có thể mất vài giây */
+#endif
                 send_alert(true);
                 sms_sent++;
             }

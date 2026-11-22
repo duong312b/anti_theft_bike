@@ -13,35 +13,78 @@ menu "Anti-Theft Bike Configuration"
             default 100000
 
         config ATB_MPU_INT_GPIO
-            int "MPU6050 INT GPIO"
-            default 27
+            int "MPU6050 INT GPIO (-1 = not connected, poll INT_STATUS)"
+            range -1 39
+            default -1
             help
                 MPU6050 INT output. Used to wake the motion task on movement.
+                The PCB does not route INT, so by default the motion task polls the
+                latched MOT_INT bit over I2C every ATB_MPU_POLL_MS instead.
+        config ATB_MPU_POLL_MS
+            int "MPU6050 INT_STATUS poll period when INT is not connected (ms)"
+            range 10 1000
+            default 100
 
         config ATB_MODEM_TX_GPIO
-            int "ESP32 TX -> modem RXD"
-            default 17
+            int "ESP32 TX -> modem RXD (P2 pin 6, net RXD)"
+            default 4
         config ATB_MODEM_RX_GPIO
-            int "ESP32 RX <- modem TXD"
+            int "ESP32 RX <- modem TXD (P2 pin 5, net TXD)"
             default 16
         config ATB_MODEM_RST_GPIO
             int "Modem RST GPIO (-1 = not connected)"
-            default 33
+            default -1
         config ATB_MODEM_DTR_GPIO
             int "Modem DTR GPIO (-1 = not connected)"
-            default 32
+            default -1
         config ATB_MODEM_RI_GPIO
             int "Modem RI GPIO (-1 = not connected)"
-            default 35
+            default -1
             help
                 Ring indicator: pulses on incoming SMS/call. GPIO34-39 are input-only, which is fine here.
 
         config ATB_GNSS_RX_GPIO
-            int "ESP32 RX <- module GNSS_TX"
-            default 26
+            int "ESP32 RX <- module GNSS_TX (P2 pin 1)"
+            default 5
         config ATB_GNSS_TX_GPIO
-            int "ESP32 TX -> module GNSS_RX"
-            default 25
+            int "ESP32 TX -> module GNSS_RX (P2 pin 2)"
+            default 17
+
+        config ATB_BUZZER_GPIO
+            int "Buzzer GPIO (-1 = no buzzer)"
+            range -1 33
+            default 23
+            help
+                Drives LS1 through R1 (1k).
+
+    endmenu
+
+    menu "Buzzer"
+        depends on ATB_BUZZER_GPIO >= 0
+
+        config ATB_BUZZER_PASSIVE
+            bool "Passive buzzer (needs a PWM tone)"
+            default n
+            help
+                Enable for a passive buzzer / speaker (driven with LEDC PWM).
+                Leave disabled for an active buzzer (has its own oscillator, driven by plain on/off).
+        config ATB_BUZZER_FREQ_HZ
+            int "Tone frequency for a passive buzzer (Hz)"
+            depends on ATB_BUZZER_PASSIVE
+            range 200 10000
+            default 2700
+        config ATB_BUZZER_ACTIVE_LOW
+            bool "Buzzer sounds when the GPIO is low"
+            default n
+            help
+                Enable if LS1 is switched by a PNP transistor or wired to 3V3 instead of GND.
+        config ATB_BUZZER_ALARM_S
+            int "Siren duration after theft is detected (s, 0 = until tracking ends)"
+            range 0 3600
+            default 30
+        config ATB_BUZZER_FEEDBACK
+            bool "Short beeps on boot / arming / armed"
+            default y
 
     endmenu
 

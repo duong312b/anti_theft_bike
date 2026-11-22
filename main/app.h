@@ -31,3 +31,9 @@ void motion_disarm(void);
 
 /* display.c */
 esp_err_t display_start(i2c_master_bus_handle_t bus);
+
+/* buzzer.c (không chặn; lệnh mới ngắt lệnh đang chạy) */
+esp_err_t buzzer_start(void);
+void buzzer_beep(int count, int on_ms);
+void buzzer_siren(int seconds);   /* 0 = kêu tới khi buzzer_stop() */
+void buzzer_stop(void);

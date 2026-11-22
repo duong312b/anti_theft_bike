@@ -11,7 +11,7 @@
 static const char *TAG = "gnss";
 
 #define UART_RX_BUF   1024
-#define LINE_MAX      100
+#define NMEA_LINE_MAX      100
 #define MAX_FIELDS    20
 
 static uart_port_t s_uart;
@@ -91,7 +91,7 @@ static void handle_line(char *line)
 static void gnss_task(void *arg)
 {
     uint8_t buf[128];
-    char line[LINE_MAX];
+    char line[NMEA_LINE_MAX];
     size_t len = 0;
 
     while (1) {
@@ -107,7 +107,7 @@ static void gnss_task(void *arg)
                     handle_line(line);
                 }
                 len = 0;
-            } else if (len < LINE_MAX - 1) {
+            } else if (len < NMEA_LINE_MAX - 1) {
                 line[len++] = c;
             } else {
                 len = 0;   /* dòng quá dài: bỏ qua */
