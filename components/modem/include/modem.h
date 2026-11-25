@@ -18,7 +18,7 @@ typedef struct {
     bool rst_active_low;
     int dtr_gpio;           /* -1 = không nối; giữ mức thấp = modem thức */
     int ri_gpio;            /* -1 = không nối */
-    const char *gnss_enable_cmd;   /* ví dụ "AT+GPS=1", NULL/"" = bỏ qua */
+    const char *gnss_enable_cmd;   /* ví dụ "AT+CGNSSPWR=1" (A7670C), NULL/"" = bỏ qua */
 } modem_config_t;
 
 /**

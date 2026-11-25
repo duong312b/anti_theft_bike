@@ -143,6 +143,11 @@ esp_err_t gnss_start(const gnss_config_t *cfg)
 
 void gnss_get_fix(gnss_fix_t *out)
 {
+    if (s_lock == NULL) {
+        /* gnss_start() chưa chạy (vd. task hiển thị khởi động trước): trả về "chưa có fix". */
+        *out = (gnss_fix_t){0};
+        return;
+    }
     xSemaphoreTake(s_lock, portMAX_DELAY);
     *out = s_fix;
     xSemaphoreGive(s_lock);

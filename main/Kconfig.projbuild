@@ -95,16 +95,16 @@ menu "Anti-Theft Bike Configuration"
             default 115200
         config ATB_GNSS_BAUD
             int "GNSS NMEA UART baud rate"
-            default 9600
+            default 115200
         config ATB_MODEM_RST_ACTIVE_LOW
             bool "Modem RST is active low"
             default y
         config ATB_GNSS_ENABLE_CMD
             string "AT command that turns the GNSS on"
-            default "AT+GPS=1"
+            default "AT+CGNSSPWR=1"
             help
-                Sent after the modem boots. "AT+GPS=1" is for Ai-Thinker A9G style modules.
-                Change it for your module (e.g. "AT+CGNSPWR=1" on SIMCom). Leave it empty to skip.
+                Sent after the modem boots. "AT+CGNSSPWR=1" powers the GNSS on SIMCom A7670C (A76xx series).
+                Leave it empty to skip (e.g. when the GPS is a separate chip that streams NMEA on its own).
         config ATB_PHONE_NUMBER
             string "Phone number that receives alert SMS"
             default "+84000000000"

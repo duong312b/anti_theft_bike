@@ -139,17 +139,21 @@ esp_err_t modem_init(const modem_config_t *cfg)
 
     /* 2. SIM + mạng. */
     if (modem_at("AT+CPIN?", "READY", 5000, NULL, 0) != ESP_OK) {
-        ESP_LOGW(TAG, "SIM not ready (inserted? PIN locked?)");
+        /* Không có SIM thì không bao giờ đăng ký được mạng: bỏ qua vòng chờ 60 s để không làm chậm khởi động. */
+        ESP_LOGW(TAG, "SIM not ready (inserted? PIN locked?) - skipping network wait");
+    } else {
+        for (int i = 0; i < 60 && !modem_is_registered(); i++) {
+            vTaskDelay(pdMS_TO_TICKS(1000));
+        }
+        ESP_LOGI(TAG, "registered=%d rssi=%d", modem_is_registered(), modem_get_rssi());
     }
-    for (int i = 0; i < 60 && !modem_is_registered(); i++) {
-        vTaskDelay(pdMS_TO_TICKS(1000));
-    }
-    ESP_LOGI(TAG, "registered=%d rssi=%d", modem_is_registered(), modem_get_rssi());
 
     /* 3. Bật GNSS (tùy theo module). */
     if (cfg->gnss_enable_cmd && cfg->gnss_enable_cmd[0]) {
-        if (modem_at(cfg->gnss_enable_cmd, "OK", 5000, NULL, 0) != ESP_OK) {
+        char resp[96];
+        if (modem_at(cfg->gnss_enable_cmd, "OK", 5000, resp, sizeof(resp)) != ESP_OK) {
             ESP_LOGW(TAG, "'%s' failed - check the GNSS enable command for your module", cfg->gnss_enable_cmd);
+            ESP_LOGW(TAG, "response: %s", resp);
         }
     }
     return ESP_OK;

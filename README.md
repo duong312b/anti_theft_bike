@@ -1,12 +1,12 @@
 # Thiết bị chống trộm xe máy (ESP32 + ESP-IDF)
 
-Thiết bị ESP32 được giấu trong xe máy. Khi xe ở trạng thái bật chống trộm và MPU6050 phát hiện chuyển động bất thường (bị dắt, nhấc lên, nghiêng hoặc bị chạy đi), thiết bị đọc vị trí GPS từ module A60C và gửi SMS kèm link Google Maps tới số điện thoại đã cấu hình. Sau đó thiết bị tiếp tục gửi SMS theo dõi thêm một thời gian. Màn hình LCD 16x2 I2C hiển thị tọa độ và trạng thái hệ thống.
+Thiết bị ESP32 được giấu trong xe máy. Khi xe ở trạng thái bật chống trộm và MPU6050 phát hiện chuyển động bất thường (bị dắt, nhấc lên, nghiêng hoặc bị chạy đi), thiết bị đọc vị trí GPS từ module SIMCom A7670C và gửi SMS kèm link Google Maps tới số điện thoại đã cấu hình. Sau đó thiết bị tiếp tục gửi SMS theo dõi thêm một thời gian. Màn hình LCD 16x2 I2C hiển thị tọa độ và trạng thái hệ thống.
 
 ```
             +-----------+     I2C      +-----------+
             |  MPU6050  |<------------>|           |
             +-----------+              |           |      UART1 (AT)      +----------------+
-                                       |   ESP32   |<-------------------->|  A60C GSM/GPS  |----> SMS tới điện thoại
+                                       |   ESP32   |<-------------------->| A7670C 4G/GPS  |----> SMS tới điện thoại
             +-----------+     I2C      |           |      UART2 (NMEA)    |  + thẻ SIM     |
             | LCD 16x2  |<------------>|           |<---------------------|                |
             | (PCF8574) |              |           |                      +----------------+
@@ -31,7 +31,7 @@ Thiết bị ESP32 được giấu trong xe máy. Khi xe ở trạng thái bật
 |---|---|
 | ESP32 DevKit (ESP32-WROOM-32) | Bo ESP32 classic bất kỳ |
 | MPU6050 (GY-521) | Gia tốc kế + con quay hồi chuyển, địa chỉ I2C 0x68 |
-| Module GSM + GNSS A60C | Cần SIM 2G/4G gửi được SMS. Lệnh AT qua TXD/RXD, NMEA qua GNSS_TX |
+| Module 4G LTE + GNSS SIMCom A7670C | LTE Cat 1, **không có 2G**: cần SIM 4G (VoLTE) gửi được SMS. Chọn bản có GNSS. Lệnh AT qua TXD/RXD, NMEA qua GNSS_TX |
 | LCD 16x2 có mạch chuyển I2C (PCF8574) | Địa chỉ 0x27 (hoặc 0x3F), cắm vào header P1 |
 | Còi LS1 + điện trở R1 1 kΩ | Còi chủ động (mặc định) hoặc thụ động, trên GPIO23 |
 | Nguồn | 12 V từ xe → mạch hạ áp (buck). Module GSM tiêu thụ **dòng đỉnh tới 2 A** khi phát sóng |
@@ -53,7 +53,7 @@ GPIO mặc định khớp với schematic/PCB (U1 = ESP32 DevKit V1 38 chân, P1
 | AD0 | GND | Địa chỉ 0x68 (nối lên 3V3 → 0x69, và đổi `MPU6050_ADDR_AD0_LOW` trong `motion.c`) |
 | INT | không nối | PCB không đi dây INT. Firmware đọc cờ `MOT_INT` qua I2C mỗi 100 ms (`ATB_MPU_POLL_MS`). Nếu nối INT vào một GPIO, đặt `ATB_MPU_INT_GPIO` |
 
-### Module GSM/GNSS A60C
+### Module 4G/GNSS SIMCom A7670C
 
 | Chân P2 | Chân module | Nối tới | Ghi chú |
 |---|---|---|---|
@@ -61,7 +61,7 @@ GPIO mặc định khớp với schematic/PCB (U1 = ESP32 DevKit V1 38 chân, P1
 | 8 | GND | GND | Chung mass với ESP32 |
 | 5 | TXD | **GPIO16** (ESP32 RX, UART1) | Phản hồi lệnh AT |
 | 6 | RXD | **GPIO4** (ESP32 TX, UART1) | Lệnh AT |
-| 1 | GNSS_TX | **GPIO5** (ESP32 RX, UART2) | Câu NMEA ($GxRMC, $GxGGA) |
+| 1 | GNSS_TX | **GPIO5** (ESP32 RX, UART2) | Câu NMEA ($GxRMC, $GxGGA), **115200 baud** |
 | 2 | GNSS_RX | **GPIO17** (ESP32 TX, UART2) | Tùy chọn (cấu hình GNSS) |
 | – | RST / DTR / RI | không nối | PCB không đi dây, firmware đặt -1 (bỏ qua reset cứng, DTR, RI) |
 
@@ -164,7 +164,7 @@ idf.py -p /dev/ttyUSB0 flash monitor
 Trong **menuconfig → Anti-Theft Bike Configuration**, tối thiểu cần đặt:
 
 - **Modem / SMS → Phone number**: ví dụ `+84912345678`
-- **Modem / SMS → GNSS enable command**: mặc định là `AT+GPS=1` (kiểu Ai-Thinker A9G). Kiểm tra tài liệu lệnh AT của A60C và đổi nếu cần.
+- **Modem / SMS → GNSS enable command**: mặc định là `AT+CGNSSPWR=1` (lệnh bật GNSS của A7670C / dòng SIMCom A76xx). Để trống nếu GPS là chip riêng tự phát NMEA.
 - **Pin assignment**: nếu cách đấu nối khác với bảng ở trên.
 
 ## SMS mẫu
@@ -195,7 +195,7 @@ Spd:0km/h Sat:8 LIVE
 | `no answer to AT` | Đấu ngược TX/RX? Baud rate (thử 9600/115200)? Module được cấp nguồn ≥ 2 A? |
 | `SIM not ready` | Lắp SIM đúng chiều? Đã tắt mã PIN? |
 | Sụt áp (brownout) / khởi động lại khi gửi SMS | Nguồn quá yếu. Gắn thêm tụ lớn và dùng mạch ổn áp riêng |
-| `GPS searching...` mãi không hết | Đã gắn anten GNSS và anten nhìn thấy bầu trời? Lệnh bật GNSS đúng chưa? Cold start có thể mất 1–5 phút |
+| `GPS searching...` mãi không hết | Đã gắn anten GNSS và anten nhìn thấy bầu trời? Lệnh bật GNSS (`AT+CGNSSPWR=1`) có trả về `OK` không? Cold start có thể mất 1–5 phút |
 | Cảnh báo `WHO_AM_I = 0x70` | MPU6050 bản clone, thường vẫn chạy tốt |
 | LCD trắng / hiện ô vuông | Chỉnh biến trở độ tương phản. Thử địa chỉ 0x3F |
 
