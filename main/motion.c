@@ -26,6 +26,7 @@ static const char *TAG = "motion";
 #define SAMPLE_PERIOD_MS 10
 #define RAD2DEG          57.29578f
 #define MOT_INT_BIT      0x40        /* INT_STATUS.MOT_INT */
+#define TILT_LPF_ALPHA   0.05f       /* hằng số thời gian ~0.2 s ở 100 Hz */
 #define USE_INT_PIN      (CONFIG_ATB_MPU_INT_GPIO >= 0)
 
 static mpu6050_handle_t s_mpu;
@@ -91,13 +92,25 @@ static bool confirm_motion(void)
     const int samples = CONFIG_ATB_CONFIRM_WINDOW_MS / SAMPLE_PERIOD_MS;
     int active = 0;
     float max_tilt = 0;
+    mpu6050_data_t lp;          /* gia tốc đã lọc thông thấp, chỉ dùng để tính độ nghiêng */
+    bool lp_init = false;
     TickType_t last = xTaskGetTickCount();
 
     for (int i = 0; i < samples; i++) {
         mpu6050_data_t d;
         if (mpu6050_read(s_mpu, &d) == ESP_OK) {
             active += sample_is_active(&d);
-            max_tilt = fmaxf(max_tilt, tilt_deg(&d));
+            /* Rung / va chạm làm vector gia tốc tức thời lệch vài chục độ trong vài ms.
+             * Lọc thông thấp (~0.2 s) để chỉ độ nghiêng thật, kéo dài, mới được tính. */
+            if (!lp_init) {
+                lp = d;
+                lp_init = true;
+            } else {
+                lp.ax += TILT_LPF_ALPHA * (d.ax - lp.ax);
+                lp.ay += TILT_LPF_ALPHA * (d.ay - lp.ay);
+                lp.az += TILT_LPF_ALPHA * (d.az - lp.az);
+            }
+            max_tilt = fmaxf(max_tilt, tilt_deg(&lp));
         }
         xTaskDelayUntil(&last, pdMS_TO_TICKS(SAMPLE_PERIOD_MS));
     }
@@ -142,10 +155,27 @@ static void motion_task(void *arg)
         if (woke_by_int) {
             theft = confirm_motion();
         } else {
-            mpu6050_data_t d;
-            if (mpu6050_read(s_mpu, &d) == ESP_OK && tilt_deg(&d) > CONFIG_ATB_TILT_THR_DEG) {
-                ESP_LOGI(TAG, "slow tilt detected");
-                theft = true;
+            /* Trung bình 10 mẫu (~100 ms) để một cú rung đúng lúc đọc không bị tính là nghiêng. */
+            mpu6050_data_t d, avg = { 0 };
+            int n = 0;
+            for (int i = 0; i < 10; i++) {
+                if (mpu6050_read(s_mpu, &d) == ESP_OK) {
+                    avg.ax += d.ax;
+                    avg.ay += d.ay;
+                    avg.az += d.az;
+                    n++;
+                }
+                vTaskDelay(pdMS_TO_TICKS(SAMPLE_PERIOD_MS));
+            }
+            if (n) {
+                avg.ax /= n;
+                avg.ay /= n;
+                avg.az /= n;
+                float t = tilt_deg(&avg);
+                if (t > CONFIG_ATB_TILT_THR_DEG) {
+                    ESP_LOGI(TAG, "slow tilt detected: %.1f deg", t);
+                    theft = true;
+                }
             }
         }
         if (theft) {

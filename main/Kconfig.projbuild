@@ -118,19 +118,19 @@ menu "Anti-Theft Bike Configuration"
         config ATB_MPU_MOT_THR
             int "MPU hardware wake threshold (1 LSB ~ 2 mg)"
             range 1 255
-            default 20
+            default 40
         config ATB_MPU_MOT_DUR_MS
             int "MPU hardware wake duration (ms)"
             range 1 255
             default 5
         config ATB_ACCEL_THR_MG
             int "Software accel deviation threshold (mg)"
-            default 150
+            default 250
             help
                 A sample counts as "active" if | |a| - 1g | exceeds this value.
         config ATB_GYRO_THR_DPS
             int "Software gyro threshold (deg/s)"
-            default 20
+            default 30
         config ATB_TILT_THR_DEG
             int "Tilt change vs. armed pose that triggers an alarm (deg)"
             default 15
@@ -139,7 +139,7 @@ menu "Anti-Theft Bike Configuration"
             default 2000
         config ATB_CONFIRM_MIN_ACTIVE
             int "Active samples (at 100 Hz) needed in the window to confirm theft"
-            default 40
+            default 60
 
     endmenu
 

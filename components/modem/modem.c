@@ -189,13 +189,14 @@ esp_err_t modem_send_sms(const char *number, const char *text)
     char cmd[48];
     snprintf(cmd, sizeof(cmd), "AT+CMGS=\"%s\"", number);
 
+    char resp[96] = "";
     xSemaphoreTake(s_lock, portMAX_DELAY);
-    esp_err_t r = at_locked(cmd, ">", 5000, NULL, 0);
+    esp_err_t r = at_locked(cmd, ">", 5000, resp, sizeof(resp));
     if (r == ESP_OK) {
         uart_write_bytes(s_uart, text, strlen(text));
         const char ctrl_z = 0x1A;
         uart_write_bytes(s_uart, &ctrl_z, 1);
-        r = wait_for("+CMGS", 60000, NULL, 0);   /* mạng có thể mất một lúc */
+        r = wait_for("+CMGS", 60000, resp, sizeof(resp));   /* mạng có thể mất một lúc */
     } else {
         const char esc = 0x1B;   /* hủy dấu nhắc nếu bị kẹt */
         uart_write_bytes(s_uart, &esc, 1);
@@ -205,7 +206,14 @@ esp_err_t modem_send_sms(const char *number, const char *text)
     if (r == ESP_OK) {
         ESP_LOGI(TAG, "SMS sent to %s", number);
     } else {
-        ESP_LOGE(TAG, "SMS to %s failed: %s", number, esp_err_to_name(r));
+        /* Bỏ CR/LF để câu trả lời của modem nằm trên một dòng log. */
+        for (char *p = resp; *p; p++) {
+            if (*p == '\r' || *p == '\n') {
+                *p = ' ';
+            }
+        }
+        ESP_LOGE(TAG, "SMS to %s failed: %s, modem said: '%s'", number, esp_err_to_name(r),
+                 resp[0] ? resp : "(nothing)");
     }
     return r;
 }

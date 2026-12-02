@@ -67,8 +67,6 @@ GPIO mặc định khớp với schematic/PCB (U1 = ESP32 DevKit V1 38 chân, P1
 
 > GPIO5 là chân strapping, nhưng mức cao mặc định của nó trùng với mức nghỉ (idle) của đường TX nên module không làm hỏng quá trình khởi động.
 
-> ⚠️ **Mức logic**: kiểm tra UART của module có phải 3.3 V không. Nếu là 2.8 V hoặc 1.8 V, hoặc chạy 5 V, hãy dùng mạch chuyển mức (level shifter).
-
 ### LCD 16x2 (I2C)
 
 | Chân LCD | Nối tới |
@@ -179,12 +177,12 @@ Spd:0km/h Sat:8 LIVE
 
 | Tùy chọn | Mặc định | Tác dụng |
 |---|---|---|
-| `ATB_MPU_MOT_THR` | 20 (~40 mg) | Độ nhạy đánh thức phần cứng. Càng thấp = càng hay thức dậy |
-| `ATB_ACCEL_THR_MG` | 150 mg | Độ lệch gia tốc so với 1 g được tính là "active" |
-| `ATB_GYRO_THR_DPS` | 20 °/s | Tốc độ quay được tính là "active" |
+| `ATB_MPU_MOT_THR` | 40 (~80 mg) | Độ nhạy đánh thức phần cứng. Càng thấp = càng hay thức dậy |
+| `ATB_ACCEL_THR_MG` | 250 mg | Độ lệch gia tốc so với 1 g được tính là "active" |
+| `ATB_GYRO_THR_DPS` | 30 °/s | Tốc độ quay được tính là "active" |
 | `ATB_CONFIRM_WINDOW_MS` | 2000 | Thời gian theo dõi sau khi thức dậy |
-| `ATB_CONFIRM_MIN_ACTIVE` | 40 | Số mẫu active (trên 200) cần để kích hoạt |
-| `ATB_TILT_THR_DEG` | 15° | Mức thay đổi độ nghiêng so với tư thế lúc bật chống trộm, tự nó đủ để kích hoạt |
+| `ATB_CONFIRM_MIN_ACTIVE` | 60 | Số mẫu active (trên 200) cần để kích hoạt |
+| `ATB_TILT_THR_DEG` | 15° | Mức thay đổi độ nghiêng so với tư thế lúc bật chống trộm, tự nó đủ để kích hoạt (độ nghiêng được lọc ~0.2 s nên rung không bị tính) |
 
 Để tinh chỉnh, chạy `idf.py monitor` và theo dõi các dòng log `motion: confirm: active=X/200 tilt=Y` trong lúc lắc, dắt và dựa vào xe.
 

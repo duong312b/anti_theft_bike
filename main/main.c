@@ -5,6 +5,7 @@
  *  GNSS NMEA (UART2) --> gnss task --> vị trí mới nhất --> SMS text + LCD
  */
 #include <stdio.h>
+#include <string.h>
 #include "app.h"
 #include "gnss.h"
 #include "modem.h"
@@ -51,21 +52,42 @@ static void build_alert_text(char *buf, size_t len, bool first)
              fix.valid ? "LIVE" : (age_s < 3600 ? "LAST KNOWN" : "OLD"));
 }
 
-static void send_alert(bool first)
+#define SMS_MAX_TRIES 3
+
+/* idx: số thứ tự tin trong lần báo động này (1 = ALERT, 2.. = TRACKING). */
+static void send_alert(bool first, int idx)
 {
     char text[160];
     build_alert_text(text, sizeof(text), first);
-    ESP_LOGW(TAG, "SMS:\n%s", text);
+    int total = CONFIG_ATB_TRACK_MAX_SMS + 1;
+
+    ESP_LOGW(TAG, "========== SMS %d/%d (%s) ==========", idx, total, first ? "ALERT" : "TRACKING");
+    ESP_LOGW(TAG, "To : %s", CONFIG_ATB_PHONE_NUMBER);
+    ESP_LOGW(TAG, "Len: %u chars", (unsigned)strlen(text));
+    /* In từng dòng để mỗi dòng đều có tiền tố log, dễ đọc / lọc. */
+    for (const char *p = text; *p;) {
+        const char *nl = strchr(p, '\n');
+        int n = nl ? (int)(nl - p) : (int)strlen(p);
+        ESP_LOGW(TAG, "  | %.*s", n, p);
+        p += n + (nl ? 1 : 0);
+    }
+    ESP_LOGW(TAG, "======================================");
+
     if (!s_modem_ok) {
-        ESP_LOGE(TAG, "modem not ready, SMS skipped");
+        ESP_LOGE(TAG, "SMS %d/%d: modem not ready, skipped", idx, total);
         return;
     }
-    for (int retry = 0; retry < 3; retry++) {
+    for (int i = 1; i <= SMS_MAX_TRIES; i++) {
+        ESP_LOGI(TAG, "SMS %d/%d: sending, try %d/%d", idx, total, i, SMS_MAX_TRIES);
         if (modem_send_sms(CONFIG_ATB_PHONE_NUMBER, text) == ESP_OK) {
+            ESP_LOGI(TAG, "SMS %d/%d: SENT", idx, total);
             return;
         }
-        vTaskDelay(pdMS_TO_TICKS(5000));
+        if (i < SMS_MAX_TRIES) {
+            vTaskDelay(pdMS_TO_TICKS(5000));
+        }
     }
+    ESP_LOGE(TAG, "SMS %d/%d: FAILED after %d tries", idx, total, SMS_MAX_TRIES);
 }
 
 static i2c_master_bus_handle_t i2c_init(void)
@@ -166,7 +188,7 @@ void app_main(void)
 #ifdef CONFIG_ATB_BUZZER_ALARM_S
                 buzzer_siren(CONFIG_ATB_BUZZER_ALARM_S);   /* kêu trước, SMS có thể mất vài giây */
 #endif
-                send_alert(true);
+                send_alert(true, sms_sent + 1);
                 sms_sent++;
             }
             break;
@@ -178,7 +200,7 @@ void app_main(void)
                 break;
             }
             vTaskDelay(pdMS_TO_TICKS(CONFIG_ATB_TRACK_INTERVAL_S * 1000));
-            send_alert(false);
+            send_alert(false, sms_sent + 1);
             sms_sent++;
             break;
         }
